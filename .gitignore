@@ -1,0 +1,21 @@
+# Dependencies
+node_modules/
+
+# Generated from node_modules by `npm install` (scripts/build-vendor.mjs)
+src/vendor/
+
+# Rust and Tauri build output
+src-tauri/target/
+src-tauri/gen/schemas/
+
+# Portable-mode data, if the app is run from inside the repository
+SifrData/
+*.sifr
+
+# Editors and operating systems
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store
+Thumbs.db
+*.log

@@ -1,0 +1,39 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Sifr",
+  "version": "0.1.0",
+  "identifier": "io.github.khaledhajsalem.sifr",
+  "build": {
+    "frontendDist": "../src",
+    "beforeBuildCommand": "npm run vendor",
+    "beforeDevCommand": "npm run vendor"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "category": "Productivity",
+    "shortDescription": "Private, end-to-end encrypted notes",
+    "longDescription": "Sifr is a private note-taking app. Notes, notebooks and attachments are encrypted on your device with hybrid post-quantum cryptography and stored in a single portable vault file.",
+    "copyright": "Copyright (C) 2026 Khaled Salem",
+    "license": "GPL-3.0-or-later",
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser"
+      }
+    }
+  }
+}

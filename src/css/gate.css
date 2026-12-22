@@ -1,0 +1,62 @@
+/* Sifr — create / unlock screen */
+
+.gate {
+  position: relative; height: 100%; overflow: auto;
+  display: grid; grid-template-rows: 1fr auto; justify-items: center; align-items: center;
+  padding: 40px 20px 26px; gap: 26px;
+  background: var(--bg-0);
+}
+
+.gate-lattice {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  -webkit-mask-image: radial-gradient(ellipse 75% 70% at 50% 46%, #000 30%, transparent 100%);
+  mask-image: radial-gradient(ellipse 75% 70% at 50% 46%, #000 30%, transparent 100%);
+}
+
+.gate-glow {
+  position: absolute; left: 50%; top: 46%; width: 760px; height: 560px; transform: translate(-50%, -50%);
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--accent) 15%, transparent), transparent);
+  pointer-events: none;
+}
+
+.gate-theme { position: absolute; top: 16px; right: 16px; z-index: 2; }
+
+.gate-card {
+  position: relative; z-index: 1;
+  width: min(408px, 100%); padding: 34px 32px 26px;
+  background: color-mix(in srgb, var(--bg-2) 86%, transparent);
+  backdrop-filter: blur(14px) saturate(1.2);
+  border-radius: 22px; box-shadow: var(--shadow-pop);
+  text-align: center;
+  animation: rise .5s var(--ease);
+}
+.gate-card.is-shaking { animation: shake .36s var(--ease); }
+@keyframes shake { 20% { transform: translateX(-7px); } 45% { transform: translateX(6px); } 70% { transform: translateX(-3px); } 100% { transform: none; } }
+
+.gate-mark { display: inline-grid; place-items: center; width: 68px; height: 68px; margin-bottom: 14px; border-radius: 20px; background: var(--bg-0); box-shadow: inset 0 0 0 1px var(--line); color: var(--text); }
+.gate-card.is-wide { width: min(452px, 100%); }
+.gate-title { display: flex; align-items: center; justify-content: center; gap: 14px; font: 500 40px/1.05 var(--font-serif); letter-spacing: -.02em; font-variation-settings: "opsz" 72; }
+.gate-title-ar { padding-left: 14px; border-left: 1px solid var(--line-strong); color: var(--accent); font: 500 33px/1.3 "Noto Naskh Arabic", var(--font-serif); letter-spacing: 0; }
+.gate-sub { margin: 10px auto 26px; max-width: 30ch; color: var(--text-2); font-size: 14.5px; line-height: 1.5; text-wrap: balance; }
+
+.gate-form { display: grid; gap: 14px; text-align: left; }
+.gate-submit { width: 100%; margin-top: 6px; }
+.gate-submit.is-busy > :first-child { animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.gate-note { display: flex; gap: 9px; align-items: flex-start; margin-top: 2px; padding: 11px 12px; border-radius: 11px; background: var(--hover); color: var(--text-2); font-size: 12.5px; line-height: 1.5; }
+.gate-note > span { color: var(--accent); padding-top: 2px; }
+
+.steps { list-style: none; margin: 6px 0 4px; padding: 0; display: grid; gap: 4px; text-align: left; }
+.step { display: flex; gap: 13px; align-items: center; padding: 9px 4px; opacity: .38; transition: opacity .25s; }
+.step.is-active, .step.is-done { opacity: 1; }
+.step-dot { position: relative; width: 24px; height: 24px; flex: none; display: grid; place-items: center; border-radius: 50%; border: 1.5px solid var(--line-strong); color: transparent; }
+.step.is-active .step-dot { border-color: var(--accent-line); border-top-color: var(--accent); animation: spin .8s linear infinite; }
+.step.is-done .step-dot { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.step-text { display: grid; gap: 1px; }
+.step-text b { font-weight: 560; font-size: 14px; }
+.step-text small { font: 400 11.5px/1.4 var(--font-mono); color: var(--text-3); }
+
+.gate-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 20px; margin-top: 18px; }
+
+.gate-specs { position: relative; z-index: 1; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.spec { padding: 5px 10px; border-radius: 999px; border: 1px solid var(--line); background: color-mix(in srgb, var(--bg-1) 70%, transparent); color: var(--text-3); font: 500 11px/1.2 var(--font-mono); letter-spacing: .02em; }

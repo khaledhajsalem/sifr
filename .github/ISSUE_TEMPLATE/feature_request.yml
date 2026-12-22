@@ -1,0 +1,23 @@
+name: Feature request
+description: Suggest something Sifr should do
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: The situation or need behind the request, in your own words.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would help?
+      description: How you imagine it working. Rough ideas are fine.
+    validations:
+      required: true
+  - type: textarea
+    id: privacy
+    attributes:
+      label: Does it affect what is stored or shared?
+      description: Sifr stores only ciphertext and makes no network requests. Say so if your idea would change either.

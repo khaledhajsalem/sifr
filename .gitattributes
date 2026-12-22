@@ -1,0 +1,11 @@
+* text=auto eol=lf
+
+*.png   binary
+*.ico   binary
+*.icns  binary
+*.woff2 binary
+*.wasm  binary
+*.sifr  binary
+
+Cargo.lock        linguist-generated
+package-lock.json linguist-generated

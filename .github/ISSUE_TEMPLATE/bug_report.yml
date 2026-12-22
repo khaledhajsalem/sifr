@@ -1,0 +1,54 @@
+name: Bug report
+description: Something in Sifr does not work as it should
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for taking the time to report this.
+        **Security problems are reported privately**: see SECURITY.md. Please never attach a real vault file or paste real note content.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Create a note
+        2. …
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Sifr version
+      description: A release number, or a commit if you built it yourself.
+    validations:
+      required: true
+  - type: dropdown
+    id: build
+    attributes:
+      label: Which build?
+      options:
+        - Desktop app (installed)
+        - Desktop app (portable mode)
+        - Browser
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: Operating system
+      placeholder: Windows 11, macOS 15, Ubuntu 24.04 …
+    validations:
+      required: true
+  - type: textarea
+    id: more
+    attributes:
+      label: Anything else
+      description: Screenshots or error messages, with private content removed.
