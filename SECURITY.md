@@ -71,6 +71,9 @@ copies the file while the app is locked or closed. Such a person:
 - **Rollback and removal.** Someone who can write to the vault file can replace it with an
   older copy of itself, or delete whole items from it. Sifr detects altered items, not missing
   ones or a return to an earlier valid state.
+- **Deleting the file from outside the app.** Sifr asks for the master password before it
+  deletes a vault, which stops accidents and anyone who finds the app open or locked. It
+  cannot stop someone who can reach the file itself from removing it. Keep a backup.
 - **Operating-system traces.** Swap, hibernation files, crash dumps and file-system
   journals are outside the app's control. Use full-disk encryption as well.
 

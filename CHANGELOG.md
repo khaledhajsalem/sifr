@@ -6,6 +6,12 @@ All notable changes to Sifr are recorded here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- Deleting a vault now asks for its master password instead of a plain confirmation, both
+  from the vault panel and from the lock screen. In the browser build, the same applies to
+  replacing the stored vault with a vault file.
+
 ## [0.1.0]
 
 First public version.

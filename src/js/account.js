@@ -58,11 +58,11 @@ export function passwordProblem(password, confirmation) {
   return null;
 }
 
-/** Shared shell for the two dialogs below: a form with an error line and a busy state. */
-function formDialog({ title, text, fields, submitLabel, busyLabel, onSubmit }) {
+/** Shared shell for the dialogs below: a form with an error line and a busy state. */
+function formDialog({ title, text, fields, submitLabel, busyLabel, danger = false, onSubmit }) {
   return modal((close) => {
     const error = h('p', { class: 'form-error', role: 'alert' });
-    const submit = h('button', { class: 'btn btn-primary', type: 'submit' }, submitLabel);
+    const submit = h('button', { class: `btn ${danger ? 'btn-danger' : 'btn-primary'}`, type: 'submit' }, submitLabel);
     const cancel = h('button', { class: 'btn', type: 'button', onclick: () => close(undefined) }, 'Cancel');
     const form = h('form', {
       class: 'form',
@@ -83,6 +83,30 @@ function formDialog({ title, text, fields, submitLabel, busyLabel, onSubmit }) {
     }, fields, error, h('div', { class: 'dialog-actions' }, cancel, submit));
     return [h('h2', { class: 'dialog-title' }, title), h('p', { class: 'dialog-text' }, text), form];
   }, { dismissable: false });
+}
+
+/**
+ * Guard for something that cannot be undone: the action goes ahead only once
+ * `verify(password)` accepts the master password. Resolves true, or false if cancelled.
+ */
+export function confirmWithPassword({ title, text, confirm, verify }) {
+  const password = passwordField({ label: 'Master password', autocomplete: 'current-password', autofocus: true });
+  return formDialog({
+    title, text,
+    fields: [password.el],
+    submitLabel: confirm,
+    busyLabel: 'Checking password…',
+    danger: true,
+    async onSubmit({ close }) {
+      try {
+        await verify(password.input.value);
+      } catch (err) {
+        setTimeout(() => password.input.select());   // after the form is enabled again
+        throw err;
+      }
+      close(true);
+    },
+  }).then(Boolean);
 }
 
 export function changePasswordDialog(vault) {

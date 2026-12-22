@@ -12,6 +12,7 @@ import { openInspector } from './inspector.js';
 import { toggleTheme, currentTheme, getPref } from './theme.js';
 import { storage, saveFile, syncWindowTheme, claimVault } from './platform.js';
 import { exportNote as runExport, clearPrintRoot } from './export.js';
+import { confirmWithPassword } from './account.js';
 
 const root = document.getElementById('app');
 const NOTE_DRAG = 'application/x-sifr-note';
@@ -126,10 +127,10 @@ async function lock() {
 async function chooseVault() {
   const candidate = await storage.pick();   // throws if the file is not a vault
   if (!candidate) return;
-  if (candidate.replaces && !(await confirmDialog({
+  if (candidate.replaces && !(await provePassword({
     title: 'Replace the vault on this device?',
-    body: 'The vault currently stored here will be replaced by the file you chose. Export it first if you want to keep it.',
-    confirm: 'Replace vault', danger: true,
+    text: 'The vault currently stored here will be erased and replaced by the file you chose. Export it first if you want to keep it. Enter its master password to confirm.',
+    confirm: 'Replace vault',
   }))) { await candidate.discard(); return; }
   await closeVault();
   await db?.close().catch((err) => console.error(err));
@@ -137,11 +138,22 @@ async function chooseVault() {
   showLocked('unlock');
 }
 
+/**
+ * Erasing the stored vault takes its master password, not only a click, whether it is
+ * locked or open. If there is no readable vault here there is nothing to protect.
+ */
+async function provePassword(options) {
+  const target = db;
+  if (!target) return confirmDialog({ title: options.title, body: options.text, confirm: options.confirm, danger: true });
+  const proved = await confirmWithPassword({ ...options, verify: (password) => Vault.checkPassword(target, password) });
+  return proved && db === target;   // the vault checked is still the one about to go
+}
+
 async function destroyVault() {
-  if (!(await confirmDialog({
+  if (!(await provePassword({
     title: 'Delete this vault?',
-    body: 'Every note, notebook and attachment in it will be erased. This cannot be undone.',
-    confirm: 'Delete everything', danger: true,
+    text: 'Every note, notebook and attachment in it will be erased. This cannot be undone. Enter your master password to confirm.',
+    confirm: 'Delete everything',
   }))) return;
   await closeVault();
   await storage.destroy(db);

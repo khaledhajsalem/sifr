@@ -46,6 +46,11 @@ export class Vault {
     return vault;
   }
 
+  /** Check a password against the vault in `db` without opening it. Throws WrongPasswordError. */
+  static async checkPassword(db, password) {
+    await C.unlockVault(await db.getHeader(), password);
+  }
+
   /** Forgotten password: open with the recovery key and set a new password. */
   static async recover(db, recoveryKey, newPassword) {
     const { header, vaultKey } = await C.recoverVault(await db.getHeader(), recoveryKey, newPassword);

@@ -48,6 +48,7 @@ gets to know about them.
 - Hybrid post-quantum key encapsulation (ML-KEM-1024 with X25519), AES-256-GCM, Argon2id
 - A recovery key for a forgotten password, shown once and never stored
 - Change the password or issue a new recovery key at any time
+- Deleting a vault takes the master password, not only a click
 - Auto-lock after inactivity
 
 **Own**
