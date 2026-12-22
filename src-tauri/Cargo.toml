@@ -23,7 +23,7 @@ serde_json = "1"
 # Direct PDF export. Versions must match the ones Tauri itself is built on.
 [target.'cfg(windows)'.dependencies]
 webview2-com = "0.39"
-windows-core = "0.62"
+windows-core = "0.101"
 
 [profile.release]
 codegen-units = 1
