@@ -84,13 +84,18 @@ function lattice(canvas) {
 }
 
 /**
- * mode: 'create' | 'unlock'
+ * mode: 'create' | 'unlock' | 'problem'
  * handlers:
  *   onCreate(password, withSamples, onStep) → { recoveryKey, enter() }
  *   onUnlock(password)
  *   onRecover(recoveryKey, newPassword)
  *   onOpenFile()   choose another vault file
  *   onReset()      delete the vault on this device
+ * and, for 'problem' (a vault exists but could not be opened):
+ *   problem        { text, detail?, location? }
+ *   onRetry()      try to open it again
+ *   onRescue?()    save what is stored, as it is, to a file
+ *   onStartOver?() erase what is stored, after asking
  */
 export function showGate(root, mode, handlers) {
   const canvas = h('canvas', { class: 'gate-lattice', 'aria-hidden': 'true' });
@@ -252,6 +257,33 @@ export function showGate(root, mode, handlers) {
       h('div', { class: 'gate-links' }, linkButton('Back to unlock', unlockView)));
   }
 
+  // ── A vault that could not be opened ──────────────────────────────────────
+  // Never falls through to "create": that would invite the user to write over it.
+
+  function problemView() {
+    const { text, detail, location } = handlers.problem;
+    const retry = h('button', { class: 'btn btn-primary btn-lg gate-submit', type: 'button', autofocus: true }, h('span', { html: icon('restore', 17) }), h('span', { class: 'gate-submit-label' }, 'Try again'));
+    retry.onclick = async () => {
+      error.textContent = '';
+      busy(retry, true, 'Opening…');
+      try { await handlers.onRetry(); } catch (err) { busy(retry, false, 'Try again'); fail(err.message); }
+    };
+    const guarded = (run) => () => Promise.resolve(run()).catch((err) => fail(err.message));
+    card.classList.remove('is-wide');
+    show('Your vault could not be opened.',
+      h('div', { class: 'gate-form' },
+        h('p', { class: 'gate-note gate-note-warn' }, h('span', { html: icon('warn', 14) }),
+          h('span', null, h('b', null, text), ' Nothing has been changed or deleted.')),
+        detail && h('p', { class: 'gate-detail' }, detail),
+        location && h('div', { class: 'vault-path' }, h('span', { html: icon('file', 14) }), h('code', null, location)),
+        error, retry),
+      h('div', { class: 'gate-links' },
+        handlers.onRescue && linkButton('Save a copy of the stored data', guarded(handlers.onRescue)),
+        openFileLink(),
+        handlers.onStartOver && linkButton('Erase it and start over', guarded(handlers.onStartOver)),
+      ));
+  }
+
   const themeBtn = h('button', {
     class: 'icon-btn gate-theme', type: 'button', 'aria-label': 'Switch theme', 'data-tip': 'Switch theme', 'data-tip-pos': 'left',
     html: icon(currentTheme() === 'dark' ? 'sun' : 'moon', 17),
@@ -265,7 +297,7 @@ export function showGate(root, mode, handlers) {
   );
   root.replaceChildren(gate);
   const stop = lattice(canvas);
-  if (mode === 'create') createView(); else unlockView();
+  if (mode === 'create') createView(); else if (mode === 'problem') problemView(); else unlockView();
 
   return { destroy() { stop(); gate.remove(); } };
 }

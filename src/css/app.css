@@ -126,6 +126,7 @@
 .save-state[data-state="saved"] { color: var(--ok); background: color-mix(in srgb, var(--ok) 10%, transparent); }
 .save-state[data-state="saving"] { color: var(--accent); background: var(--accent-soft); }
 .save-state[data-state="saving"] .save-icon { animation: pulse .7s ease-in-out infinite alternate; }
+.save-state[data-state="failed"] { color: var(--danger); background: color-mix(in srgb, var(--danger) 12%, transparent); font-weight: 600; }
 @keyframes pulse { to { opacity: .35; } }
 
 .pane-tools { position: relative; z-index: 5; flex: none; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
@@ -179,6 +180,9 @@
 .pane-empty-mark { color: var(--text-3); opacity: .7; margin-bottom: 8px; }
 .pane-empty h2 { font: 500 26px/1.2 var(--font-serif); }
 .pane-empty p { color: var(--text-3); max-width: 36ch; margin-bottom: 10px; text-wrap: balance; }
+.pane-problem .pane-empty-mark { color: var(--danger); opacity: 1; }
+.pane-problem p { max-width: 44ch; }
+.pane-problem .pane-problem-detail { margin-top: -6px; font: 400 12px/1.5 var(--font-mono); word-break: break-word; }
 
 /* Focus mode: the page and nothing else. */
 .shell.is-focus .sidebar { margin-left: -262px; visibility: hidden; transition: margin-left .3s var(--ease), visibility 0s .3s; }

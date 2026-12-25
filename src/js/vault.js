@@ -22,15 +22,22 @@ export class Vault {
   #urls = new Map();   // attachment id → object URL
   #text = new Map();   // note id → lower-cased full text, for search
   #queue = Promise.resolve();
+  #pending = 0;        // writes queued or running
   items = new Map();   // id → decrypted head (+ id)
   header;
   onChange = () => {};
+  /** Called with the error whenever a change could not be written to storage. */
+  onWriteError = () => {};
 
   constructor(db, header, vaultKey) {
     this.#db = db;
     this.header = header;
     this.#vaultKey = vaultKey;
+    db.onFailure = (err) => this.onWriteError(err);
   }
+
+  /** True while a change is still on its way to storage. */
+  get unsaved() { return this.#pending > 0 || Boolean(this.#db.dirty); }
 
   /** Returns the new vault and its recovery key, which must be shown to the user once. */
   static async create(db, password, onStep) {
@@ -92,10 +99,15 @@ export class Vault {
     }
   }
 
-  // Writes are serialised so the newest head always lands last.
+  // Writes are serialised so the newest head always lands last. A failed write is
+  // reported, and the caller still gets the rejection.
   #write(fn) {
+    this.#pending++;
     const p = this.#queue.then(fn);
-    this.#queue = p.catch(() => {});
+    this.#queue = p.then(
+      () => { this.#pending--; },
+      (err) => { this.#pending--; this.onWriteError(err); },
+    );
     return p;
   }
 
@@ -300,19 +312,27 @@ export class Vault {
     return this.#db.exportTo(fileName);
   }
 
+  /** Resolves once every change so far is in storage; rejects if it could not be written. */
   flush() { return this.#queue.then(() => this.#db.flush()); }
 
-  /** Drop every key and every piece of plaintext held in memory. */
+  /**
+   * Drop every key and every piece of plaintext held in memory. The keys go even
+   * when the last write fails; the rejection then tells the caller about it.
+   */
   async lock() {
-    await this.#queue;
-    await this.#db.flush();
-    for (const url of this.#urls.values()) if (typeof url === 'string') URL.revokeObjectURL(url);
-    this.#urls.clear();
-    this.#keys.clear();
-    this.#text.clear();
-    this.items.clear();
-    this.#vaultKey = null;
-    this.onChange = () => {};
+    try {
+      await this.#queue;
+      await this.#db.flush();
+    } finally {
+      for (const url of this.#urls.values()) if (typeof url === 'string') URL.revokeObjectURL(url);
+      this.#urls.clear();
+      this.#keys.clear();
+      this.#text.clear();
+      this.items.clear();
+      this.#vaultKey = null;
+      this.onChange = () => {};
+      this.onWriteError = () => {};
+    }
   }
 }
 

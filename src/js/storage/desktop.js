@@ -4,7 +4,9 @@
 
 import { concat } from '../util.js';
 
-const invoke = (...args) => globalThis.__TAURI__.core.invoke(...args);
+// Commands fail with a plain string; the rest of the app expects an Error.
+const invoke = (...args) => globalThis.__TAURI__.core.invoke(...args)
+  .catch((err) => { throw err instanceof Error ? err : new Error(String(err)); });
 
 const u32 = (n) => { const b = new Uint8Array(4); new DataView(b.buffer).setUint32(0, n, true); return b; };
 const frame = (bytes) => concat(u32(bytes.length), bytes);

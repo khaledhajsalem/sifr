@@ -8,6 +8,19 @@ const IDB_STORE = 'files';
 const FILE_KEY = 'vault.sqlite';
 const NOT_A_VAULT = 'This file is not a Sifr vault.';
 
+/**
+ * Why the stored vault could not be opened. `code` is 'storage' (the browser's storage
+ * could not be read), 'engine' (the database engine did not load) or 'damaged' (what is
+ * stored is not a readable vault). None of these means "there is no vault".
+ */
+export class VaultOpenError extends Error {
+  constructor(code, message, cause) {
+    super(message, { cause });
+    this.name = 'VaultOpenError';
+    this.code = code;
+  }
+}
+
 const SCHEMA = `
   CREATE TABLE IF NOT EXISTS vault (
     k TEXT PRIMARY KEY,
@@ -67,9 +80,19 @@ function loadSqlite() {
 class WebVaultDB {
   #db;
   #timer = null;
-  #writing = Promise.resolve();
+  #writing = Promise.resolve();   // chain of writes; never rejects
+  #result = Promise.resolve();    // outcome of the newest write
+  #changes = 0;                   // statements run so far
+  #queued = 0;                    // changes covered by the newest write
+  #written = 0;                   // changes known to be in IndexedDB
+
+  /** Called with the error whenever the file could not be written to IndexedDB. */
+  onFailure = null;
 
   constructor(db) { this.#db = db; }
+
+  /** True while there are changes that have not reached IndexedDB. */
+  get dirty() { return this.#written < this.#changes; }
 
   static async from(bytes) {
     const SQL = await loadSqlite();
@@ -154,21 +177,37 @@ class WebVaultDB {
   }
 
   #persistSoon() {
+    this.#changes++;
     clearTimeout(this.#timer);
-    this.#timer = setTimeout(() => this.flush(), 700);
+    this.#timer = setTimeout(() => this.flush().catch(() => {}), 700);   // failures go to onFailure
   }
 
-  /** Write the database file to IndexedDB now. */
+  /**
+   * Write the database file to IndexedDB now. Resolves only once the write has
+   * committed, and rejects if it did not; the changes then stay pending, so the
+   * next flush writes them again.
+   */
   flush() {
     clearTimeout(this.#timer);
     this.#timer = null;
+    if (this.#queued === this.#changes) return this.#result;   // nothing newer than the last write
+    const upTo = this.#queued = this.#changes;
     const bytes = this.#db.export();
-    this.#writing = this.#writing.then(() => saveFile(bytes)).catch((e) => console.error(e));
-    return this.#writing;
+    const write = this.#writing.then(() => saveFile(bytes)).then(
+      () => { this.#written = Math.max(this.#written, upTo); },
+      (err) => {
+        if (this.#queued === upTo) this.#queued = this.#written;
+        this.onFailure?.(err);
+        throw err;
+      },
+    );
+    this.#writing = write.catch(() => {});
+    this.#result = write;
+    return write;
   }
 
   async close() {
-    if (this.#timer) await this.flush();
+    if (this.dirty) await this.flush().catch(() => {});
     await this.#writing;
     this.#db.close();
   }
@@ -191,17 +230,49 @@ let hasVault = false;
 export const webStorage = {
   kind: 'web',
 
-  /** Open the vault stored in this browser, or return null if there is none. */
+  /**
+   * Open the vault stored in this browser. Returns null only when storage was read
+   * and holds no vault; every other problem throws a VaultOpenError.
+   */
   async open() {
-    const bytes = await loadFile();
+    let bytes;
+    try {
+      bytes = await loadFile();
+    } catch (err) {
+      hasVault = true;   // unknown, so treat whatever is there as worth keeping
+      throw new VaultOpenError('storage', 'This browser’s storage could not be read.', err);
+    }
     hasVault = Boolean(bytes);
-    return bytes ? WebVaultDB.from(bytes) : null;
+    if (!bytes) return null;
+    try {
+      await loadSqlite();
+    } catch (err) {
+      throw new VaultOpenError('engine', 'The database engine could not be loaded.', err);
+    }
+    try {
+      return await WebVaultDB.from(bytes);
+    } catch (err) {
+      throw new VaultOpenError('damaged', 'The vault stored in this browser could not be read. It may be damaged.', err);
+    }
   },
 
+  /** Start an empty vault. Never replaces one that is already stored here. */
   async create() {
+    if (hasVault) throw new Error('A vault is already stored in this browser.');
     const db = await WebVaultDB.from(null);
     hasVault = true;
     return db;
+  },
+
+  /**
+   * Hand the user whatever is stored here, byte for byte, even if it cannot be
+   * opened. Resolves false when there is nothing to save.
+   */
+  async rescue() {
+    const bytes = await loadFile();
+    if (!bytes) return false;
+    downloadBlob(new Blob([bytes], { type: 'application/octet-stream' }), `sifr-vault-rescued-${new Date().toISOString().slice(0, 10)}.sifr`);
+    return true;
   },
 
   async destroy(db) {

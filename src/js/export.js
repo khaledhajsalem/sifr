@@ -5,7 +5,7 @@
 
 import { h, utf8, toB64, fullDate } from './util.js';
 import { icon } from './icons.js';
-import { modal } from './ui.js';
+import { modal, confirmDialog } from './ui.js';
 import { docToHtml, docToMarkdown, markdownTitle, escapeHtml } from './convert.js';
 import { zipParts } from './zip.js';
 import { isDesktop, saveFile, printToPdf } from './platform.js';
@@ -105,18 +105,32 @@ function attachmentIds(doc) {
 }
 
 /** Decrypt every attachment the note refers to. Ones that are gone are simply left out. */
+/** Decrypt a note's attachments. `missing` names the ones that could not be read. */
 async function loadAttachments(vault, doc) {
-  const loaded = new Map();
+  const attachments = new Map();
+  const missing = [];
   for (const id of attachmentIds(doc)) {
+    const item = vault.get(id);
     try {
-      const item = vault.get(id);
       const blob = await vault.attachmentBlob(id);
-      loaded.set(id, { name: item.name || 'attachment', mime: item.mime, bytes: new Uint8Array(await blob.arrayBuffer()) });
+      attachments.set(id, { name: item.name || 'attachment', mime: item.mime, bytes: new Uint8Array(await blob.arrayBuffer()) });
     } catch (err) {
-      console.warn('Attachment left out of the export', err);
+      console.warn('Attachment could not be read for export', err);
+      missing.push(item?.name || 'an attachment that is no longer in the vault');
     }
   }
-  return loaded;
+  return { attachments, missing };
+}
+
+/** An export that would be incomplete is the user's call, not a silent default. */
+function confirmIncomplete(missing) {
+  const count = missing.length;
+  const names = missing.slice(0, 3).map((name) => `“${name}”`).join(', ') + (count > 3 ? ` and ${count - 3} more` : '');
+  return confirmDialog({
+    title: count === 1 ? 'One attachment could not be read' : `${count} attachments could not be read`,
+    body: `${names} could not be decrypted, so the exported file would not include ${count === 1 ? 'it' : 'them'}. The rest of the note is unaffected.`,
+    confirm: count === 1 ? 'Export without it' : 'Export without them',
+  });
 }
 
 const dataUrl = (mime, bytes) => `data:${mime};base64,${toB64(bytes)}`;
@@ -254,14 +268,16 @@ export async function exportNote(vault, noteId) {
   const format = await chooseFormat(note, attachmentIds(doc).length);
   if (!format) return null;
 
-  const attachments = await loadAttachments(vault, doc);
+  const { attachments, missing } = await loadAttachments(vault, doc);
+  if (missing.length && !(await confirmIncomplete(missing))) return null;
+  const done = (message) => (missing.length ? `${message}, without ${missing.length === 1 ? 'one attachment' : `${missing.length} attachments`}` : message);
   if (format === 'pdf') {
     const outcome = await printNote(note, doc, attachments);
-    return outcome === 'saved' ? 'Note exported as PDF' : null;
+    return outcome === 'saved' ? done('Note exported as PDF') : null;
   }
   const { blob, name } = format === 'html'
     ? { blob: new Blob([htmlPage(note, doc, attachments)], { type: 'text/html;charset=utf-8' }), name: `${fileStem(note.title)}.html` }
     : markdownFile(note, doc, attachments);
   if (!(await saveFile(blob, name))) return null;
-  return format === 'html' ? 'Note exported as a web page' : name.endsWith('.zip') ? 'Note exported as Markdown with its attachments' : 'Note exported as Markdown';
+  return done(format === 'html' ? 'Note exported as a web page' : name.endsWith('.zip') ? 'Note exported as Markdown with its attachments' : 'Note exported as Markdown');
 }

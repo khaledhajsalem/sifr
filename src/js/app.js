@@ -10,7 +10,7 @@ import { showGate } from './gate.js';
 import { seedVault } from './seed.js';
 import { openInspector } from './inspector.js';
 import { toggleTheme, currentTheme, getPref } from './theme.js';
-import { storage, saveFile, syncWindowTheme, claimVault } from './platform.js';
+import { storage, saveFile, syncWindowTheme, claimVault, guardWindowClose, isDesktop } from './platform.js';
 import { exportNote as runExport, clearPrintRoot } from './export.js';
 import { confirmWithPassword } from './account.js';
 
@@ -40,21 +40,50 @@ async function boot() {
   await showStoredVault();
 }
 
-/** Show the unlock screen for the vault on this device, or the create screen if there is none. */
+/**
+ * Show the unlock screen for the vault on this device, or the create screen if there
+ * is none. A vault that exists but cannot be opened gets its own screen: offering to
+ * create a new one there would invite the user to write over the old one.
+ */
 async function showStoredVault() {
   try {
     db = await storage.open();
   } catch (err) {
     console.error(err);
     db = null;
+    const place = await storage.describe().catch(() => null);
+    showLocked('problem', {
+      text: err.message,
+      detail: err.cause?.message && err.cause.message !== err.message ? err.cause.message : null,
+      location: isDesktop ? place?.location : null,
+    });
+    return;
   }
   showLocked(db ? 'unlock' : 'create');
 }
 
-function showLocked(mode) {
+/** Erase a stored vault that cannot be opened. There is no password to ask for, so ask twice. */
+async function startOver() {
+  if (!(await confirmDialog({
+    title: 'Erase the stored vault?',
+    body: 'What is stored in this browser will be deleted for good, including any notes that might still be recoverable from it. Save a copy first if you have not.',
+    confirm: 'Erase and start over', danger: true,
+  }))) return;
+  await storage.destroy(null);
+  await showStoredVault();
+}
+
+function showLocked(mode, problem = null) {
   gate?.destroy();
   root.replaceChildren();
   gate = showGate(root, mode, {
+    problem,
+    onRetry: showStoredVault,
+    onRescue: storage.rescue && (async () => {
+      if (!(await storage.rescue())) throw new Error('There is nothing stored here to save.');
+      toast('Saved a copy of the stored data', { kind: 'ok' });
+    }),
+    onStartOver: isDesktop ? null : startOver,
     async onCreate(password, withSamples, step) {
       db = await storage.create();
       const { vault: created, recoveryKey } = await Vault.create(db, password, step);
@@ -79,6 +108,7 @@ function showLocked(mode) {
 
 function enter(unlocked) {
   vault = unlocked;
+  vault.onWriteError = reportWriteFailure;
   gate?.destroy();
   gate = null;
   view.scope = { type: 'all' };
@@ -108,7 +138,37 @@ async function closeVault() {
   pane = null;
   const closing = vault;
   vault = null;
-  await closing.lock();
+  try {
+    await closing.lock();
+  } catch (err) {
+    console.error(err);
+    toast('The vault was locked, but your latest changes could not be saved to this device first.', { kind: 'error', duration: 0 });
+  }
+}
+
+// ── Failed writes ────────────────────────────────────────────────────────────
+// One notice, kept on screen until a write goes through again.
+
+let writeNotice = null;
+function reportWriteFailure(err) {
+  console.error(err);
+  writeNotice ??= toast('Your latest changes could not be saved to this device. Keep this window open.', {
+    kind: 'error', duration: 0, action: { label: 'Try again', run: retryWrites },
+  });
+}
+function writesRecovered() {
+  writeNotice?.dismiss();
+  writeNotice = null;
+}
+async function retryWrites() {
+  writeNotice = null;
+  if (!vault) return;
+  try {
+    await pane?.flush();
+    await vault.flush();
+    writesRecovered();
+    toast('Changes saved', { kind: 'ok' });
+  } catch { /* reported again through onWriteError */ }
 }
 
 let locking = false;
@@ -596,20 +656,47 @@ async function openNote(id) {
   pane = null;
   view.noteId = id;
   renderList();
-  await previous?.close();
+  try {
+    await previous?.close();
+  } catch {
+    // Its last edits are not on disk (already reported). Stay on it rather than drop them.
+    if (token === openToken && vault) { pane = previous; view.noteId = previous.id; renderList(); }
+    return;
+  }
   if (token !== openToken || !vault) return;
 
   const note = id && vault.get(id);
   if (!note) { view.noteId = null; showEmptyPane(); return; }
-  let doc = null;
+  let doc;
   try {
     doc = await vault.readNote(id);
   } catch (err) {
     console.error(err);
-    toast('This note could not be decrypted.', { kind: 'error' });
+    // No editor: an empty one would look like the note and overwrite it on the first keystroke.
+    if (token === openToken && vault) showUnreadablePane(note, err);
+    return;
   }
   if (token !== openToken || !vault) return;
   pane = buildPane(note, doc);
+}
+
+function showUnreadablePane(note, err) {
+  const tampered = err?.name === 'OperationError';
+  els.editor.replaceChildren(
+    h('header', { class: 'pane-head' },
+      focusToggle(), h('div', { class: 'crumbs' }, breadcrumb(note)),
+      h('div', { class: 'pane-head-end' },
+        h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Note actions', 'data-tip': 'More', 'data-tip-pos': 'left', html: icon('more'), onclick: (e) => noteMenu(vault.get(note.id), e.currentTarget) }))),
+    h('div', { class: 'pane-empty pane-problem' },
+      h('span', { class: 'pane-empty-mark', html: icon('warn', 40) }),
+      h('h2', null, 'This note could not be opened'),
+      h('p', null, tampered
+        ? 'Its stored data did not pass the integrity check, so it may be damaged. It has been left exactly as it is.'
+        : 'Its stored data could not be read just now. It has been left exactly as it is.'),
+      !tampered && err?.message && h('p', { class: 'pane-problem-detail' }, err.message),
+      h('button', { class: 'btn btn-primary', type: 'button', html: icon('restore', 15), onclick: () => openNote(note.id) }, h('span', null, 'Try again')),
+    ),
+  );
 }
 
 function focusToggle() {
@@ -652,13 +739,16 @@ function buildPane(note, doc) {
   const id = note.id;
   const readOnly = Boolean(note.trashed);
   let alive = true;
-  let state = 'saved';
+  let state = 'saved';     // 'dirty' → 'saving' → 'saved', or 'failed'
+  let saveError = null;
 
-  const status = h('span', { class: 'save-state', 'data-state': 'saved' }, h('span', { class: 'save-icon', html: icon('lock', 13) }), h('span', { class: 'save-text' }, 'Encrypted'));
+  const SAVE_TEXT = { saved: 'Encrypted & saved', saving: 'Saving…', dirty: 'Editing…', failed: 'Not saved' };
+  const status = h('span', { class: 'save-state', 'data-state': 'saved', role: 'status' }, h('span', { class: 'save-icon', html: icon('lock', 13) }), h('span', { class: 'save-text' }, 'Encrypted'));
   const setState = (next) => {
     state = next;
     status.dataset.state = next;
-    status.querySelector('.save-text').textContent = next === 'saved' ? 'Encrypted & saved' : next === 'saving' ? 'Encrypting…' : 'Editing…';
+    status.querySelector('.save-icon').innerHTML = icon(next === 'failed' ? 'warn' : 'lock', 13);
+    status.querySelector('.save-text').textContent = SAVE_TEXT[next];
   };
 
   const title = h('textarea', {
@@ -682,13 +772,29 @@ function buildPane(note, doc) {
     },
   });
 
+  // "Saved" is shown only once the encrypted note is in durable storage, not merely
+  // encrypted. A failure leaves the pane marked and is retried by the next edit or flush.
   const save = debounce(async () => {
     if (!alive || !vault?.get(id)) return;
     setState('saving');
-    await vault.saveNote(id, { title: title.value.replace(/\s+/g, ' ').trim(), doc: ed.getDoc() });
-    if (alive && !save.pending()) setState('saved');
+    try {
+      await vault.saveNote(id, { title: title.value.replace(/\s+/g, ' ').trim(), doc: ed.getDoc() });
+      await vault.flush();
+      saveError = null;
+      writesRecovered();
+      if (alive && !save.pending()) setState('saved');
+    } catch (err) {
+      saveError = err;              // already reported through vault.onWriteError
+      if (alive && !save.pending()) setState('failed');
+    }
   }, 600);
   const dirty = () => { if (readOnly) return; setState('dirty'); save(); };
+  /** Write pending edits now. Rejects if they are still not in storage afterwards. */
+  const flush = async () => {
+    if (saveError && !save.pending()) save();   // try again what failed
+    await save.flush();
+    if (saveError) throw saveError;
+  };
 
   const counts = h('span', { class: 'foot-counts' });
   const count = () => {
@@ -742,13 +848,18 @@ function buildPane(note, doc) {
     refresh,
     destroy,
     focusTitle: () => title.focus(),
-    flush: async () => { await save.flush(); },
-    /** Save pending edits, discard a note that was never written in, tear down. */
+    flush,
+    /** True while this note has edits that are not in storage yet. */
+    unsaved: () => state !== 'saved',
+    /**
+     * Save pending edits, discard a note that was never written in, tear down.
+     * Rejects, leaving the pane as it is, if the edits could not be saved.
+     */
     async close() {
       const untouched = !readOnly && !title.value.trim() && ed.editor.isEmpty && !vault?.get(id)?.files;
-      if (untouched) save.cancel(); else await save.flush();
+      if (untouched) save.cancel(); else await flush();
       destroy();
-      if (untouched && vault?.get(id)) await vault.deleteNotes([id]);
+      if (untouched && vault?.get(id)) await vault.deleteNotes([id]).catch(() => {});   // reported by the vault
     },
   };
 }
@@ -784,11 +895,45 @@ window.addEventListener('keydown', (e) => {
   else if (e.altKey && !ctrl && key === 'n') { e.preventDefault(); newNote(); }
   else if (ctrl && e.shiftKey && key === 'l') { e.preventDefault(); lock(); }
   else if (ctrl && key === '\\') { e.preventDefault(); toggleFocus(); }
-  else if (ctrl && key === 's') { e.preventDefault(); pane?.flush(); }
+  else if (ctrl && key === 's') { e.preventDefault(); flushAll().catch(() => {}); }
 });
 
+// ── Leaving ──────────────────────────────────────────────────────────────────
 // Never leave edits unwritten when the window goes away.
-window.addEventListener('pagehide', () => { pane?.flush(); vault?.flush(); });
-document.addEventListener('visibilitychange', () => { if (document.hidden && vault) Promise.resolve(pane?.flush()).then(() => vault?.flush()); });
+
+const hasUnsavedWork = () => Boolean(vault && (pane?.unsaved() || vault.unsaved));
+async function flushAll() {
+  await pane?.flush();
+  await vault?.flush();
+}
+
+window.addEventListener('pagehide', () => { flushAll().catch(() => {}); });
+document.addEventListener('visibilitychange', () => { if (document.hidden && vault) flushAll().catch(() => {}); });
+
+// A browser tab cannot wait for a write to finish, so while one is outstanding
+// it asks before leaving. Staying lets the write complete.
+if (!isDesktop) {
+  window.addEventListener('beforeunload', (e) => {
+    if (!hasUnsavedWork()) return;
+    flushAll().catch(() => {});
+    e.preventDefault();
+    e.returnValue = '';
+  });
+}
+
+// The desktop window can wait, and does.
+guardWindowClose(async () => {
+  if (!vault) return true;
+  try {
+    await flushAll();
+    return true;
+  } catch {
+    return confirmDialog({
+      title: 'Close without saving?',
+      body: 'Your latest changes could not be saved to this device. If you close Sifr now they will be lost.',
+      confirm: 'Close anyway', danger: true,
+    });
+  }
+});
 
 boot();
