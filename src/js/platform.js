@@ -5,6 +5,9 @@ import { webStorage } from './storage/web.js';
 import { desktopStorage } from './storage/desktop.js';
 
 const tauri = globalThis.__TAURI__;
+// Commands fail with a plain string; the rest of the app expects an Error.
+const invoke = (...args) => tauri.core.invoke(...args)
+  .catch((err) => { throw err instanceof Error ? err : new Error(String(err)); });
 
 export const isDesktop = Boolean(tauri);
 
@@ -15,7 +18,7 @@ export const storage = isDesktop ? desktopStorage : webStorage;
 export async function saveFile(blob, fileName) {
   if (!isDesktop) { downloadBlob(blob, fileName); return true; }
   const bytes = new Uint8Array(await blob.arrayBuffer());
-  return tauri.core.invoke('save_file', bytes, { headers: { 'x-file-name': encodeURIComponent(fileName) } });
+  return invoke('save_file', bytes, { headers: { 'x-file-name': encodeURIComponent(fileName) } });
 }
 
 // Countries where office paper is US Letter; everywhere else it is A4.
@@ -35,7 +38,7 @@ function paperSize() {
  */
 export async function printToPdf(fileName) {
   if (isDesktop) {
-    const outcome = await tauri.core.invoke('note_pdf', { suggestedName: fileName, paper: paperSize() });
+    const outcome = await invoke('note_pdf', { suggestedName: fileName, paper: paperSize() });
     if (outcome !== 'unavailable') return outcome;
   }
   await new Promise((resolve) => {
@@ -48,13 +51,27 @@ export async function printToPdf(fileName) {
 
 /** Open a link in the system browser, never inside the app window. */
 export function openExternal(url) {
-  if (isDesktop) tauri.core.invoke('plugin:opener|open_url', { url }).catch((err) => console.error(err));
+  if (isDesktop) invoke('plugin:opener|open_url', { url }).catch((err) => console.error(err));
   else window.open(url, '_blank', 'noopener,noreferrer');
 }
 
 /** Keep the native title bar in step with the app theme. */
 export function syncWindowTheme(theme) {
   if (isDesktop) tauri.window.getCurrentWindow().setTheme(theme).catch(() => {});
+}
+
+/**
+ * Desktop: ask `mayClose()` before the window closes, and wait for its answer, so
+ * edits still on their way to disk are written first. Resolving false keeps the
+ * window open. (A browser tab cannot wait; see the beforeunload guard in app.js.)
+ */
+export function guardWindowClose(mayClose) {
+  if (!isDesktop) return;
+  tauri.window.getCurrentWindow().onCloseRequested(async (event) => {
+    let allowed = true;
+    try { allowed = await mayClose(); } catch (err) { console.error(err); }
+    if (!allowed) event.preventDefault();
+  }).catch((err) => console.error(err));
 }
 
 /**

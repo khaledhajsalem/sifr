@@ -195,6 +195,7 @@ export function pickDialog({ title, options, empty = 'Nothing to choose from.' }
 
 // ── Toasts ───────────────────────────────────────────────────────────────────
 
+/** Show a short message. `duration: 0` keeps it until dismissed. Returns { dismiss }. */
 export function toast(message, { kind = 'info', action, duration = 3600 } = {}) {
   let host = document.getElementById('toasts');
   if (!host) { host = h('div', { id: 'toasts', 'aria-live': 'polite' }); layer().append(host); }
@@ -205,7 +206,8 @@ export function toast(message, { kind = 'info', action, duration = 3600 } = {}) 
     action && h('button', { class: 'toast-action', type: 'button', onclick: () => { action.run(); dismiss(); } }, action.label),
   );
   host.append(el);
-  setTimeout(dismiss, duration);
+  if (duration > 0) setTimeout(dismiss, duration);
+  return { dismiss };
 }
 
 // ── Password inputs ──────────────────────────────────────────────────────────

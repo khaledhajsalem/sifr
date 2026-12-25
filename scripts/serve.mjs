@@ -3,10 +3,9 @@
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { dirname, extname, join, normalize, sep } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', 'src');
-const port = Number(process.env.PORT) || 4173;
 
 const TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -19,7 +18,7 @@ const TYPES = {
   '.txt': 'text/plain; charset=utf-8',
 };
 
-const server = createServer(async (request, response) => {
+async function respond(request, response) {
   try {
     const path = decodeURIComponent(new URL(request.url, 'http://localhost').pathname);
     const file = normalize(join(root, path.endsWith('/') ? `${path}index.html` : path));
@@ -35,7 +34,24 @@ const server = createServer(async (request, response) => {
     response.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
     response.end('Not found');
   }
-});
+}
 
-// Loopback only: this is a development convenience, not a way to host the app.
-server.listen(port, '127.0.0.1', () => console.log(`Sifr (web build) is at http://localhost:${port}/`));
+/**
+ * Start serving. Port 0 picks a free one. Resolves with { url, close() }.
+ * Loopback only: this is a development convenience, not a way to host the app.
+ */
+export function serve(port = 4173) {
+  return new Promise((resolve, reject) => {
+    const server = createServer(respond);
+    server.once('error', reject);
+    server.listen(port, '127.0.0.1', () => resolve({
+      url: `http://localhost:${server.address().port}/`,
+      close: () => new Promise((done) => { server.closeAllConnections(); server.close(done); }),
+    }));
+  });
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
+  const { url } = await serve(Number(process.env.PORT) || 4173);
+  console.log(`Sifr (web build) is at ${url}`);
+}
