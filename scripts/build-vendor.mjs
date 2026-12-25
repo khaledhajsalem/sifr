@@ -25,6 +25,11 @@ const copies = [
   [nm('@fontsource-variable/jetbrains-mono/files/jetbrains-mono-latin-wght-normal.woff2'), 'fonts/jetbrains-mono.woff2'],
   [nm('@fontsource-variable/noto-sans-arabic/files/noto-sans-arabic-arabic-wght-normal.woff2'), 'fonts/noto-sans-arabic.woff2'],
   [nm('@fontsource-variable/noto-naskh-arabic/files/noto-naskh-arabic-arabic-wght-normal.woff2'), 'fonts/noto-naskh-arabic.woff2'],
+  // IBM Plex Sans Arabic has no variable build, so one file per weight.
+  ...[400, 500, 600, 700].map((weight) => [
+    nm(`@fontsource/ibm-plex-sans-arabic/files/ibm-plex-sans-arabic-arabic-${weight}-normal.woff2`),
+    `fonts/ibm-plex-sans-arabic-${weight}.woff2`,
+  ]),
 ];
 for (const [from, to] of copies) await copyFile(from, join(out, to));
 console.log('src/vendor ready');

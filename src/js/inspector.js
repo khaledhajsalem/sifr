@@ -39,6 +39,31 @@ function rowView(note, row) {
   );
 }
 
+/**
+ * One note exactly as it is stored. Its own dialog, with nothing about passwords in
+ * it: opened from a note's menu, the vault panel made it look as if the note had a
+ * password of its own.
+ */
+export async function openStoredNote({ vault, noteId }) {
+  const note = vault.get(noteId);
+  if (!note) return;
+  const row = await vault.rawRow(noteId);
+  return modal((close) => [
+    h('header', { class: 'sheet-head' },
+      h('span', { class: 'sheet-badge', html: icon('lock', 20) }),
+      h('div', null, h('h2', { class: 'sheet-title' }, 'Encrypted data'), h('p', { class: 'sheet-sub' }, 'What is on disk for this note')),
+      h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Close', html: icon('x', 17), onclick: () => close() }),
+    ),
+    h('div', { class: 'sheet-body' },
+      h('section', null,
+        rowView(note, row),
+        h('p', { class: 'sheet-text stored-note-about' },
+          'It is sealed with the keys of your vault. Notes do not have passwords of their own: unlocking the vault is what makes this readable.'),
+      ),
+    ),
+  ], { className: 'sheet' });
+}
+
 /** handlers: onExport(), onOpenFile(), onDestroy(), onAutoLockChange() */
 export async function openInspector({ vault, noteId, handlers }) {
   const note = noteId ? vault.get(noteId) : null;

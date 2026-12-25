@@ -29,10 +29,21 @@ All notable changes to Sifr are recorded here. The format follows
 
 ### Added
 
+- Text size for a selection: small, large, extra large and huge, from the toolbar. Sizes
+  are relative, so they follow the heading or display size around them, and they are kept
+  in HTML and PDF exports.
+- Display settings in the note header (**Aa**): the size of note text, from 80% to 180%,
+  and the Arabic typeface. On the desktop, <kbd>Ctrl</kbd> <kbd>+</kbd>, <kbd>-</kbd> and
+  <kbd>0</kbd> change the size too.
+- IBM Plex Sans Arabic as a second Arabic typeface, next to Noto.
 - Browser tests that inject storage failures, and storage tests for the desktop back end,
   both run in CI.
 
 ### Changed
+
+- "View stored ciphertext" in a note's menu is now "View encrypted data" and opens a
+  dialog for that note alone. It used to open the vault panel, where the password actions
+  made it look as if a note had a password of its own.
 
 - Deleting a vault now asks for its master password instead of a plain confirmation, both
   from the vault panel and from the lock screen. In the browser build, the same applies to

@@ -33,11 +33,12 @@ gets to know about them.
 - Folders, notebooks and notes, with favourites, pinning, trash and drag-and-drop filing
 - A rich editor: headings, bold, italic, underline, strikethrough, highlights and text colour,
   links, bulleted, numbered and check lists, quotes, code blocks, tables with merged cells,
-  superscript and subscript, alignment
+  superscript and subscript, alignment, and five text sizes
 - Markdown-style typing (`#`, `-`, `>`, `[ ]`, <code>```</code>) and the usual keyboard shortcuts
 - Images and file attachments, pasted, dropped or picked
 - Arabic and other right-to-left scripts: each paragraph, list and table takes its direction
   from its own text, so languages mix freely in one note
+- A choice of Arabic typeface (Noto or IBM Plex Sans Arabic) and of how large note text is shown
 - Full-text search that runs on your device
 - Dark and light themes
 
@@ -168,6 +169,7 @@ Exported files are ordinary, unencrypted files. Sifr says so before it writes on
 | Lock the vault | <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>L</kbd> |
 | Focus mode | <kbd>Ctrl</kbd> <kbd>\\</kbd> |
 | Save now | <kbd>Ctrl</kbd> <kbd>S</kbd> |
+| Larger, smaller, standard text (desktop) | <kbd>Ctrl</kbd> <kbd>+</kbd>, <kbd>-</kbd>, <kbd>0</kbd> |
 | Add a link | <kbd>Ctrl</kbd> <kbd>K</kbd> |
 | Heading 1, 2, 3 | <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>1</kbd> … <kbd>3</kbd> |
 | Bulleted, numbered, check list | <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>8</kbd>, <kbd>7</kbd>, <kbd>9</kbd> |

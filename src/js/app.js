@@ -8,8 +8,9 @@ import { createNoteEditor, htmlToDoc } from './editor.js';
 import { openMenu, promptDialog, confirmDialog, pickDialog, toast, closePopover } from './ui.js';
 import { showGate } from './gate.js';
 import { seedVault } from './seed.js';
-import { openInspector } from './inspector.js';
-import { toggleTheme, currentTheme, getPref } from './theme.js';
+import { openInspector, openStoredNote } from './inspector.js';
+import { openDisplaySettings } from './display.js';
+import { toggleTheme, currentTheme, getPref, stepZoom, setZoom } from './theme.js';
 import { storage, saveFile, syncWindowTheme, claimVault, guardWindowClose, isDesktop } from './platform.js';
 import { exportNote as runExport, clearPrintRoot } from './export.js';
 import { confirmWithPassword } from './account.js';
@@ -558,7 +559,7 @@ function noteMenu(note, anchor) {
     { label: 'Move to…', icon: 'move', onSelect: () => moveNote(note) },
     { label: 'Export…', icon: 'download', onSelect: () => exportNote(note) },
     { sep: true },
-    { label: 'View stored ciphertext', icon: 'shield', onSelect: () => showInspector(note.id) },
+    { label: 'View encrypted data', icon: 'lock', onSelect: () => showStoredNote(note) },
     { sep: true },
     { label: 'Move to trash', icon: 'trash', danger: true, onSelect: () => trashNote(note) },
   ], { placement: 'bottom-end' });
@@ -822,6 +823,7 @@ function buildPane(note, doc) {
       focusToggle(), crumbs,
       h('div', { class: 'pane-head-end' },
         status,
+        h('button', { class: 'icon-btn icon-btn-text', type: 'button', 'aria-label': 'Display settings', 'data-tip': 'Text size and typeface', onclick: (e) => openDisplaySettings(e.currentTarget) }, 'Aa'),
         !readOnly && favBtn, !readOnly && pinBtn,
         h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Note actions', 'data-tip': 'More', 'data-tip-pos': 'left', html: icon('more'), onclick: (e) => noteMenu(vault.get(id), e.currentTarget) }),
       ),
@@ -841,8 +843,9 @@ function buildPane(note, doc) {
   refresh();
   count();
   requestAnimationFrame(fitTitle);
+  window.addEventListener('displaychange', fitTitle);   // the title grows and shrinks with the text size
 
-  const destroy = () => { alive = false; save.cancel(); countSoon.cancel(); ed.destroy(); };
+  const destroy = () => { alive = false; save.cancel(); countSoon.cancel(); window.removeEventListener('displaychange', fitTitle); ed.destroy(); };
   return {
     id,
     refresh,
@@ -866,6 +869,16 @@ function buildPane(note, doc) {
 
 // ── Vault panel ──────────────────────────────────────────────────────────────
 
+async function showStoredNote(note) {
+  try {
+    if (view.noteId === note.id) await pane?.flush();
+    await openStoredNote({ vault, noteId: note.id });
+  } catch (err) {
+    console.error(err);
+    toast(err.message, { kind: 'error' });
+  }
+}
+
 function showInspector(noteId) {
   const target = typeof noteId === 'string' ? noteId : view.noteId;
   const failed = (err) => { console.error(err); toast(err.message, { kind: 'error' }); };
@@ -887,6 +900,7 @@ function showInspector(noteId) {
 
 // ── Keyboard ─────────────────────────────────────────────────────────────────
 
+let sizeNotice = null;
 window.addEventListener('keydown', (e) => {
   if (!vault) return;
   const ctrl = e.ctrlKey || e.metaKey;
@@ -896,6 +910,13 @@ window.addEventListener('keydown', (e) => {
   else if (ctrl && e.shiftKey && key === 'l') { e.preventDefault(); lock(); }
   else if (ctrl && key === '\\') { e.preventDefault(); toggleFocus(); }
   else if (ctrl && key === 's') { e.preventDefault(); flushAll().catch(() => {}); }
+  // The desktop window has no browser zoom, so these size the note text instead.
+  else if (isDesktop && ctrl && !e.altKey && ['=', '+', '-', '0'].includes(key)) {
+    e.preventDefault();
+    const zoom = key === '0' ? setZoom(100) : stepZoom(key === '-' ? -1 : 1);
+    sizeNotice?.dismiss();
+    sizeNotice = toast(`Text size ${zoom}%`, { duration: 1100 });
+  }
 });
 
 // ── Leaving ──────────────────────────────────────────────────────────────────

@@ -22,6 +22,35 @@ const TEXT_COLORS = [
   ['Blue', 'var(--tc-blue)'], ['Violet', 'var(--tc-violet)'], ['Grey', 'var(--tc-grey)'],
 ];
 
+// Text can be set a few steps smaller or larger than its surroundings. The sizes are
+// relative, so they follow the heading or the display size they sit in.
+export const TEXT_SIZES = [
+  { label: 'Small', value: '0.85em', labelClass: 'size-small' },
+  { label: 'Normal', value: null, labelClass: '' },
+  { label: 'Large', value: '1.25em', labelClass: 'size-large' },
+  { label: 'Extra large', value: '1.5em', labelClass: 'size-xl' },
+  { label: 'Huge', value: '2em', labelClass: 'size-huge' },
+];
+const SIZE_VALUES = new Set(TEXT_SIZES.map((s) => s.value).filter(Boolean));
+
+/** Font size as an attribute of the text-style mark, limited to the steps above. */
+const TextSize = Extension.create({
+  name: 'textSize',
+  addGlobalAttributes() {
+    return [{
+      types: ['textStyle'],
+      attributes: {
+        fontSize: {
+          default: null,
+          // Only our own steps: text pasted from a web page keeps the note's sizes, not the page's.
+          parseHTML: (el) => (SIZE_VALUES.has(el.style.fontSize) ? el.style.fontSize : null),
+          renderHTML: (attrs) => (attrs.fontSize ? { style: `font-size: ${attrs.fontSize}` } : {}),
+        },
+      },
+    }];
+  },
+});
+
 // ── Encrypted attachment nodes ───────────────────────────────────────────────
 
 const attachmentAttr = {
@@ -149,6 +178,7 @@ function extensions(ctx, placeholder) {
     TextAlign.configure({ types: ['heading', 'paragraph'] }),
     TextStyle,
     Color,
+    TextSize,
     Subscript,
     Superscript,
     Typography,
@@ -281,6 +311,17 @@ function buildToolbar(editor, ctx, pickFiles) {
     onclick: (e) => openMenu(e.currentTarget, styles.map((s) => ({ ...s, checked: s.is(), onSelect: run(s.set) })), { className: 'popover-styles' }),
   }, styleLabel, h('span', { class: 'tb-caret', html: icon('chevron-down', 13) }));
 
+  const currentSize = () => editor.getAttributes('textStyle').fontSize ?? null;
+  const sizeButton = button({
+    icon: 'text-size', tip: 'Text size', active: () => Boolean(currentSize()),
+    onClick: (el) => openMenu(el, TEXT_SIZES.map((size) => ({
+      label: size.label, labelClass: size.labelClass, checked: currentSize() === size.value,
+      onSelect: run((c) => (size.value
+        ? c.setMark('textStyle', { fontSize: size.value })
+        : c.setMark('textStyle', { fontSize: null }).removeEmptyTextStyle())),
+    })), { className: 'popover-styles' }),
+  });
+
   const linkButton = button({ icon: 'link', tip: 'Link', key: `${mod}+K`, onClick: (el) => linkEditor(editor, el), active: () => editor.isActive('link') });
 
   const ALIGN = [['left', 'Align left'], ['center', 'Align centre'], ['right', 'Align right']];
@@ -298,7 +339,7 @@ function buildToolbar(editor, ctx, pickFiles) {
       button({ icon: 'undo', tip: 'Undo', key: `${mod}+Z`, onClick: run((c) => c.undo()), enabled: () => editor.can().undo() }),
       button({ icon: 'redo', tip: 'Redo', key: `${mod}+Shift+Z`, onClick: run((c) => c.redo()), enabled: () => editor.can().redo() }),
     ),
-    group(styleButton),
+    group(styleButton, sizeButton),
     group(
       button({ text: 'B', className: 'g-bold', tip: 'Bold', key: `${mod}+B`, onClick: run((c) => c.toggleBold()), active: () => editor.isActive('bold') }),
       button({ text: 'I', className: 'g-italic', tip: 'Italic', key: `${mod}+I`, onClick: run((c) => c.toggleItalic()), active: () => editor.isActive('italic') }),
