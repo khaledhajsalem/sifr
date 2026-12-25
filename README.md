@@ -185,7 +185,7 @@ src/                 The whole interface: HTML, CSS and JavaScript modules, no f
   js/convert.js      Note to Markdown and HTML, for export
 src-tauri/           The desktop shell, in Rust: SQLite, native dialogs, portable mode, PDF
 scripts/             Bundling of third-party code; a small static server
-tests/               Unit tests (node --test)
+tests/               Unit tests, and browser tests in tests/e2e (node --test)
 docs/                Design notes and screenshots
 ```
 

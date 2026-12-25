@@ -6,6 +6,32 @@ All notable changes to Sifr are recorded here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- A note that cannot be read or decrypted no longer opens as an empty, editable note.
+  Typing in that empty editor used to overwrite the stored note. The note is now left
+  untouched and the pane offers to try again.
+- "Encrypted & saved" now appears only once the note has reached storage. In the browser
+  build a failed write to IndexedDB was logged and otherwise ignored; it is now shown,
+  kept pending and retried.
+- A stored vault that cannot be opened (unreadable storage, a damaged file) is no longer
+  treated as "no vault yet". The create screen there could lead to writing a new vault over
+  the old one in the browser build. There is now a separate screen that changes nothing,
+  with a way to save the stored data as it is.
+- Edits made in the last moment before closing are no longer lost: the desktop app waits
+  for them to be written before the window closes, and the browser build asks before
+  leaving while a write is outstanding.
+- Exporting the vault over an existing file no longer deletes that file first. The copy is
+  written beside it, verified, and only then takes its place.
+- Exporting a note now says when an attachment could not be read, and asks whether to
+  export without it, instead of leaving it out silently.
+- Errors from the desktop back end are shown with their message instead of "undefined".
+
+### Added
+
+- Browser tests that inject storage failures, and storage tests for the desktop back end,
+  both run in CI.
+
 ### Changed
 
 - Deleting a vault now asks for its master password instead of a plain confirmation, both

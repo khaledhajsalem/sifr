@@ -28,6 +28,7 @@ npm install      # installs dependencies and builds src/vendor
 npm run dev      # desktop app with live reload
 npm run web      # the same interface in a browser, at http://localhost:4173
 npm test         # unit tests
+npm run test:e2e # browser tests; needs Chrome, Chromium or Edge (or set CHROME_PATH)
 ```
 
 `src/vendor` is generated from `node_modules` by `scripts/build-vendor.mjs` and is not
@@ -68,7 +69,10 @@ A few rules keep the app trustworthy. Please keep to them:
 
 1. Fork the repository and create a branch from `main`.
 2. Make the change, with tests where the behaviour can be tested (`tests/` uses `node --test`).
-3. Run `npm test`, and `cargo fmt --check` and `cargo clippy` in `src-tauri` if you touched Rust.
+   Anything that touches saving, loading or deleting needs a test for what happens when
+   storage fails; `tests/e2e/reliability.e2e.mjs` shows how to inject a failure.
+3. Run `npm test` and `npm run test:e2e`, and `cargo fmt --check`, `cargo clippy` and
+   `cargo test` in `src-tauri` if you touched Rust.
 4. Try the change in the running app, in both themes if it is visual.
 5. Open the pull request and describe what changed and why. Screenshots help for anything visible.
 
