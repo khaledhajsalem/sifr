@@ -21,6 +21,12 @@ const PALETTE = {
   '--tc-grey': '#7a7364',
 };
 
+/** A font size relative to its surroundings, such as "1.25em", within sensible bounds. */
+function relativeSize(value) {
+  const match = typeof value === 'string' && /^(\d(?:\.\d{1,3})?)em$/.exec(value);
+  return match && Number(match[1]) >= 0.5 && Number(match[1]) <= 4 ? value : null;
+}
+
 function cssColor(value) {
   if (typeof value !== 'string') return null;
   const themed = /^var\((--[a-z-]+)\)$/.exec(value.trim());
@@ -65,7 +71,9 @@ function htmlMark(mark, inner) {
     }
     case 'textStyle': {
       const color = cssColor(mark.attrs?.color);
-      return color ? `<span style="color: ${color}">${inner}</span>` : inner;
+      const size = relativeSize(mark.attrs?.fontSize);
+      const style = [color && `color: ${color}`, size && `font-size: ${size}`].filter(Boolean).join('; ');
+      return style ? `<span style="${style}">${inner}</span>` : inner;
     }
     case 'link': {
       const href = linkHref(mark);

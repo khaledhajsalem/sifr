@@ -167,7 +167,7 @@
 .doc { max-width: 792px; margin: 0 auto; padding: 44px 46px 30vh; cursor: auto; }
 .doc-title {
   display: block; width: 100%; padding: 0; border: 0; resize: none; overflow: hidden; background: none;
-  font: 520 40px/1.14 var(--font-serif); letter-spacing: -.018em; font-variation-settings: "opsz" 72; color: var(--text);
+  font: 520 calc(40px * var(--doc-zoom))/1.14 var(--font-serif); letter-spacing: -.018em; font-variation-settings: "opsz" 72; color: var(--text);
 }
 .doc-title::placeholder { color: var(--text-3); opacity: .6; }
 .doc-meta { margin: 10px 0 26px; color: var(--text-3); font-size: 12.5px; }
@@ -226,6 +226,7 @@
 .raw-hex { margin: 0; padding: 9px 11px; font: 400 11px/1.65 var(--font-mono); color: var(--text-2); white-space: pre-wrap; word-break: break-all; }
 
 .fact dd .select { height: 30px; margin-top: 3px; font-size: 13px; }
+.stored-note-about { margin-top: 16px; }
 .vault-path { display: flex; align-items: center; gap: 9px; margin-top: 11px; padding: 8px 11px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg-1); color: var(--text-3); }
 .vault-path > span:first-child { display: grid; flex: none; }
 .vault-path code { flex: 1; min-width: 0; font: 400 11.5px/1.5 var(--font-mono); color: var(--text-2); word-break: break-all; }
@@ -247,6 +248,6 @@
   .shell.is-focus .sidebar { margin-left: -204px; }
   .shell.is-focus .listpane { margin-left: -236px; }
   .doc { padding: 28px 22px 30vh; }
-  .doc-title { font-size: 32px; }
+  .doc-title { font-size: calc(32px * var(--doc-zoom)); }
   .save-text { display: none; }
 }

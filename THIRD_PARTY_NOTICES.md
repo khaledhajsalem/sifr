@@ -34,6 +34,7 @@ and `package-lock.json`.
 | [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono) | SIL Open Font License 1.1 |
 | [Noto Sans Arabic](https://github.com/notofonts/arabic) | SIL Open Font License 1.1 |
 | [Noto Naskh Arabic](https://github.com/notofonts/arabic) | SIL Open Font License 1.1 |
+| [IBM Plex Sans Arabic](https://github.com/IBM/plex) | SIL Open Font License 1.1 |
 
 Fonts are packaged through [Fontsource](https://fontsource.org).
 

@@ -105,6 +105,17 @@ test('html: colours come from the fixed palette and nothing else gets through', 
   assert.equal(html(p(t('odd', { type: 'textStyle', attrs: { color: 'red;background:url(//x)' } }))), '<p>odd</p>');
 });
 
+test('html: text size is kept as a relative size, and only as one', () => {
+  const sized = (fontSize, extra = {}) => html(p(t('big', { type: 'textStyle', attrs: { fontSize, ...extra } })));
+  assert.equal(sized('1.25em'), '<p><span style="font-size: 1.25em">big</span></p>');
+  assert.equal(sized('2em', { color: 'var(--tc-red)' }).includes('font-size: 2em'), true);
+  assert.match(sized('2em', { color: 'var(--tc-red)' }), /style="color: [^;"]+; font-size: 2em"/);
+  for (const bad of ['40px', '9em', '0.1em', '1em; position: fixed', 'calc(1em * 9)', 'expression(alert(1))']) {
+    assert.equal(sized(bad), '<p>big</p>', bad);
+  }
+  assert.equal(md(p(t('big', { type: 'textStyle', attrs: { fontSize: '1.5em' } }))), 'big');
+});
+
 test('html: structure, alignment and direction', () => {
   assert.equal(html({ type: 'paragraph', attrs: { textAlign: 'center' }, content: [t('مرحبا')] }), '<p dir="rtl" style="text-align: center">مرحبا</p>');
   assert.equal(html(p()), '<p><br></p>');
