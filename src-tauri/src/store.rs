@@ -269,16 +269,182 @@ impl Store {
     }
 
     /// Write a compact, consistent copy of the vault to another file.
+    ///
+    /// The copy is written beside the target and takes its place only once it is
+    /// complete and has been read back, so a failed export (a full disk, a pulled
+    /// drive) never costs the backup that was already there.
     pub fn export_to(&self, target: &Path) -> Result<(), String> {
         if target == self.path {
             return Err("Choose a different file from the vault that is open.".to_string());
         }
-        if target.exists() {
-            fs::remove_file(target).map_err(|e| format!("Cannot replace {}: {e}", target.display()))?;
-        }
-        let target = target
-            .to_str()
+        let conn = self.conn()?;
+        let name = target
+            .file_name()
             .ok_or_else(|| "That file name cannot be used.".to_string())?;
-        sql(self.conn()?.execute("VACUUM INTO ?1", params![target])).map(drop)
+        let staging = target.with_file_name(format!(".{}.{}.partial", name.to_string_lossy(), std::process::id()));
+        let _ = fs::remove_file(&staging); // left over from a run that was killed
+
+        let written = write_copy(conn, &staging)
+            .and_then(|()| fs::rename(&staging, target).map_err(|e| format!("Cannot write {}: {e}", target.display())));
+        if written.is_err() {
+            let _ = fs::remove_file(&staging);
+        }
+        written
+    }
+}
+
+/// Write a copy of the open vault to `path`, which must not exist, and make sure it is
+/// a readable, intact vault that has reached the disk.
+fn write_copy(conn: &Connection, path: &Path) -> Result<(), String> {
+    let text = path
+        .to_str()
+        .ok_or_else(|| "That file name cannot be used.".to_string())?;
+    sql(conn.execute("VACUUM INTO ?1", params![text]))?;
+
+    const UNVERIFIED: &str = "The exported copy could not be verified, so it was not kept.";
+    if probe(path) != Probe::Vault {
+        return Err(UNVERIFIED.to_string());
+    }
+    let copy =
+        Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY).map_err(|_| UNVERIFIED.to_string())?;
+    let verdict: String = copy
+        .query_row("PRAGMA quick_check", [], |row| row.get(0))
+        .map_err(|_| UNVERIFIED.to_string())?;
+    drop(copy);
+    if verdict != "ok" {
+        return Err(UNVERIFIED.to_string());
+    }
+    fs::OpenOptions::new()
+        .write(true)
+        .open(path)
+        .and_then(|file| file.sync_all())
+        .map_err(|e| format!("Cannot write {}: {e}", path.display()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::{AtomicU32, Ordering};
+
+    const HEADER: &[u8] = br#"{"app":"sifr","format":1}"#;
+
+    /// A scratch directory that removes itself.
+    struct Scratch(PathBuf);
+
+    impl Scratch {
+        fn new() -> Self {
+            static NEXT: AtomicU32 = AtomicU32::new(0);
+            let dir = std::env::temp_dir().join(format!(
+                "sifr-test-{}-{}",
+                std::process::id(),
+                NEXT.fetch_add(1, Ordering::Relaxed)
+            ));
+            fs::create_dir_all(&dir).unwrap();
+            Self(dir)
+        }
+
+        fn file(&self, name: &str) -> PathBuf {
+            self.0.join(name)
+        }
+    }
+
+    impl Drop for Scratch {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn vault_with_item(path: PathBuf, id: &str, body: &[u8]) -> Store {
+        let mut store = Store::new(path);
+        store.create().unwrap();
+        store.set_header(HEADER).unwrap();
+        store.insert(id, b"wk", b"head", Some(body)).unwrap();
+        store
+    }
+
+    fn body_in(path: &Path, id: &str) -> Option<Vec<u8>> {
+        let mut store = Store::new(path.to_path_buf());
+        assert!(store.open().unwrap(), "{} should open as a vault", path.display());
+        store.body(id).unwrap()
+    }
+
+    fn staging_for(target: &Path) -> PathBuf {
+        let name = target.file_name().unwrap().to_string_lossy();
+        target.with_file_name(format!(".{name}.{}.partial", std::process::id()))
+    }
+
+    #[test]
+    fn open_reports_a_missing_vault_as_absent_not_as_an_error() {
+        let scratch = Scratch::new();
+        let mut store = Store::new(scratch.file("vault.sifr"));
+        assert!(!store.open().unwrap());
+    }
+
+    #[test]
+    fn open_refuses_a_file_that_is_not_a_vault() {
+        let scratch = Scratch::new();
+        let path = scratch.file("vault.sifr");
+        fs::write(&path, b"these bytes are not a database").unwrap();
+        let mut store = Store::new(path.clone());
+        assert!(store.open().is_err());
+        assert_eq!(fs::read(&path).unwrap(), b"these bytes are not a database");
+    }
+
+    #[test]
+    fn create_never_overwrites_an_existing_vault_or_a_foreign_file() {
+        let scratch = Scratch::new();
+        let path = scratch.file("vault.sifr");
+        drop(vault_with_item(path.clone(), "a", b"first"));
+        assert!(Store::new(path.clone()).create().is_err());
+        assert_eq!(body_in(&path, "a").as_deref(), Some(&b"first"[..]));
+
+        let foreign = scratch.file("notes.txt");
+        fs::write(&foreign, b"not ours").unwrap();
+        assert!(Store::new(foreign.clone()).create().is_err());
+        assert_eq!(fs::read(&foreign).unwrap(), b"not ours");
+    }
+
+    #[test]
+    fn export_writes_a_vault_that_opens_and_leaves_nothing_else_behind() {
+        let scratch = Scratch::new();
+        let store = vault_with_item(scratch.file("vault.sifr"), "a", b"ciphertext");
+        let target = scratch.file("backup.sifr");
+        store.export_to(&target).unwrap();
+        assert_eq!(body_in(&target, "a").as_deref(), Some(&b"ciphertext"[..]));
+        assert!(!staging_for(&target).exists());
+    }
+
+    #[test]
+    fn export_replaces_an_older_backup() {
+        let scratch = Scratch::new();
+        let target = scratch.file("backup.sifr");
+        let store = vault_with_item(scratch.file("vault.sifr"), "a", b"old");
+        store.export_to(&target).unwrap();
+        store.update("a", b"head", Some(b"new")).unwrap();
+        store.export_to(&target).unwrap();
+        assert_eq!(body_in(&target, "a").as_deref(), Some(&b"new"[..]));
+    }
+
+    #[test]
+    fn a_failed_export_keeps_the_backup_that_was_already_there() {
+        let scratch = Scratch::new();
+        let target = scratch.file("backup.sifr");
+        let store = vault_with_item(scratch.file("vault.sifr"), "a", b"old");
+        store.export_to(&target).unwrap();
+        store.update("a", b"head", Some(b"new")).unwrap();
+
+        // Something sits where the new copy has to be written, so the export cannot finish.
+        fs::create_dir(staging_for(&target)).unwrap();
+        assert!(store.export_to(&target).is_err());
+        assert_eq!(body_in(&target, "a").as_deref(), Some(&b"old"[..]));
+    }
+
+    #[test]
+    fn export_refuses_to_write_over_the_open_vault() {
+        let scratch = Scratch::new();
+        let path = scratch.file("vault.sifr");
+        let store = vault_with_item(path.clone(), "a", b"ciphertext");
+        assert!(store.export_to(&path).is_err());
+        assert_eq!(store.body("a").unwrap().as_deref(), Some(&b"ciphertext"[..]));
     }
 }
